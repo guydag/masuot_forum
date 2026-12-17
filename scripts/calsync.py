@@ -22,7 +22,7 @@ import datetime as dt
 import xml.etree.ElementTree as ET
 from xml.sax.saxutils import escape
 
-FILE_ID = os.environ.get("CAL_FILE_ID", "1d-pKtSX33Yp7kf3tzFxN5zddt3oRVbrJ")
+FILE_ID = os.environ.get("CAL_FILE_ID", "1Wgfo-Qd_-HZx4NY1wYm0Ssgr9SPCQsW2")
 NS = {"m": "http://schemas.openxmlformats.org/spreadsheetml/2006/main"}
 RNS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
 MONTHS = {"ינואר": 1, "פברואר": 2, "מרץ": 3, "אפריל": 4, "מאי": 5, "יוני": 6, "יולי": 7,
