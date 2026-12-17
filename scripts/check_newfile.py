@@ -1,7 +1,11 @@
-"""Read-only: may the sync's account edit the new schedule file?"""
+"""Read-only: what the site's calendar holds now (event count, last sync)."""
 import json, os, sys
-sys.path.insert(0, os.path.dirname(__file__))
-import calsync as C
-s = C.drive_session(json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"]))
-r = s.get("https://www.googleapis.com/drive/v3/files/%s" % C.FILE_ID, params={"fields": "name,modifiedTime,capabilities(canEdit,canModifyContent)", "supportsAllDrives": "true"})
-print("FILE", C.FILE_ID, r.status_code, r.text.replace("\n", " "))
+import firebase_admin
+from firebase_admin import credentials, firestore
+info = json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])
+firebase_admin.initialize_app(credentials.Certificate(info))
+db = firestore.client()
+st = db.collection("cal").document("status").get().to_dict() or {}
+hl = db.collection("public").document("health").get().to_dict() or {}
+print("STATUS", {k: str(v) for k, v in st.items()})
+print("HEALTH", {k: str(v) for k, v in hl.items()})
