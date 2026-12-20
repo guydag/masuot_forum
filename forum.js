@@ -1386,7 +1386,15 @@
   };
   Book.place = function (k) { return PLACES.filter(function (p) { return p.key === k; })[0] || { key: k, name: k, icon: "flag" }; };
   Book.placeName = function (b) { var p = Book.place(b.area); return p.name + (b.area === "out" && b.fields && b.fields.where ? " · " + b.fields.where : ""); };
-  Book.missingBoger = function (b) { return !b.imported && Book.place(b.area).needBoger && !(b.fields && b.fields.boger); };
+  /* איזור אש never needs more than one בוגר: the בוגר of another booking that day counts for everyone. */
+  Book.fireBoger = function (d, exceptId) {
+    var o = Book.list.filter(function (x) { return x.date === d && x.area === "fire" && x.id !== exceptId && x.fields && (x.fields.boger || "").trim(); })[0];
+    return o ? o.fields.boger.trim() : "";
+  };
+  Book.missingBoger = function (b) {
+    if (b.imported || !Book.place(b.area).needBoger || (b.fields && b.fields.boger)) return false;
+    return !(b.area === "fire" && Book.fireBoger(b.date, b.id));
+  };
   /* Mine = what I booked, and what others of my gadud / team booked. */
   Book.isMine = function (b) { return b.uid === me.id || F.sameUnit(b.fields && b.fields.unit); };
   Book.mineMissing = function () { var t = today(); return Book.list.filter(function (b) { return Book.isMine(b) && b.date >= t && Book.missingBoger(b); }).length; };
@@ -1522,7 +1530,11 @@
       body.appendChild(field("לאן יוצאים", ex.place));
       body.appendChild(otherW);
     }
-    if (p.needBoger) body.appendChild(field(p.key === "fire" ? "הבוגר שתואם איתו" : "שם הבוגר בשטח", ex.boger = input("text", vals.boger || "", "")));
+    if (p.needBoger) {
+      var sharedB = p.key === "fire" && !vals.boger ? Book.fireBoger(d, b && b.id) : "";
+      body.appendChild(field(p.key === "fire" ? "הבוגר שתואם איתו" : "שם הבוגר בשטח", ex.boger = input("text", vals.boger || sharedB, "")));
+      if (sharedB) body.appendChild(el("div", "fv-info", "הבוגר כבר תואם בשריון אחר של איזור אש באותו יום — אין צורך בבוגר נוסף."));
+    }
     if (p.key === "proj") {
       var h0 = hmToMin((vals.hours || "").split("-")[0]) || 17 * 60, h1 = hmToMin((vals.hours || "").split("-")[1]) || h0 + 90;
       var tb0 = el("button", "evc-pick"), tb1 = el("button", "evc-pick"); tb0.type = tb1.type = "button";
