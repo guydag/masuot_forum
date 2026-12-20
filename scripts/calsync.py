@@ -1327,10 +1327,15 @@ class Sync:
         tokens = None
         for days, key in ((3, "remind3"), (1, "remind1")):
             day = (now.date() + dt.timedelta(days=days)).isoformat()
-            for d in self.db.collection("bookings").where("date", "==", day).stream():
+            docs = list(self.db.collection("bookings").where("date", "==", day).stream())
+            # איזור אש needs one בוגר in all: one booking that day with a בוגר covers the others.
+            fire_has = any((d.to_dict() or {}).get("area") == "fire" and ((d.to_dict() or {}).get("fields") or {}).get("boger", "").strip() for d in docs)
+            for d in docs:
                 b = d.to_dict() or {}
                 f = b.get("fields") or {}
                 if b.get("area") not in need or b.get("imported") or (f.get("boger") or "").strip() or b.get(key) or not b.get("uid"):
+                    continue
+                if b.get("area") == "fire" and fire_has:
                     continue
                 if tokens is None:
                     tokens = {x.id: (x.to_dict() or {}).get("tokens", []) or [] for x in self.db.collection("subs").stream()}
