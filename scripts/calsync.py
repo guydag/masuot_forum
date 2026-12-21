@@ -1317,6 +1317,39 @@ class Sync:
         self.last_modified = meta.get("modifiedTime")
         return True
 
+    def create_accounts(self, users):
+        """A user an admin just approved (newAccount: true) gets a sign-in account right away, so nobody has to
+        add it by hand in Firebase. The temporary password is the person's ID number; at the first sign-in the
+        site makes them choose a new one (mustChangePw)."""
+        todo = [(e, u) for e, u in users.items() if u.get("newAccount") is True]
+        if not todo:
+            return
+        from firebase_admin import auth
+        for email, u in todo:
+            ref = self.db.collection("users").document(email)
+            pw = re.sub(r"\D", "", str(u.get("idNumber") or ""))
+            try:
+                if len(pw) < 6:
+                    ref.update({"newAccount": False, "accountError": "אין ת״ז תקינה – אי אפשר ליצור סיסמה זמנית"})
+                    continue
+                try:
+                    auth.get_user_by_email(email)
+                    existed = True
+                except auth.UserNotFoundError:
+                    auth.create_user(email=email, password=pw, display_name=(u.get("fullName") or u.get("name") or "")[:100] or None)
+                    existed = False
+                upd = {"newAccount": self.fs.DELETE_FIELD}
+                if not existed:
+                    upd["mustChangePw"] = True
+                ref.update(upd)
+                print("Account", "already existed" if existed else "created", "for", email)
+            except Exception as e:
+                print("Creating the account failed for", email, ":", e)
+                try:
+                    ref.update({"newAccount": False, "accountError": "יצירת החשבון נכשלה – אפשר ליצור אותו ידנית ב-Firebase"})
+                except Exception:
+                    pass
+
     def remind_bogers(self):
         """Three days and one day before an activity: a reminder to whoever booked an area that needs a בוגר and hasn't written one."""
         from zoneinfo import ZoneInfo
@@ -1560,6 +1593,7 @@ class Sync:
                 if flags["people"].is_set():
                     flags["people"].clear()
                     publish_people(self.db, self.fs, state["users"])
+                    self.create_accounts(state["users"])
                 if time.time() - last_remind >= 600:
                     last_remind = time.time()
                     self.remind_bogers()
