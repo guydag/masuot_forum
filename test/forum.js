@@ -242,6 +242,7 @@
   Org.approvers = function (uid) {
     var x = Org.map[uid] || { r: me.role, m: "" };
     if (x.r === "מדריך שכבה") return Org.seniors();
+    if (x.r === "מרכז צעיר") return Org.seniors().filter(function (s) { return s !== uid; });  /* every מרכז בוגר is over him */
     var out = [], m1 = x.m, m2 = m1 && Org.map[m1] ? Org.map[m1].m : "";
     /* A direct manager who isn't registered yet: their own manager approves. */
     if (!m1 && x.mn && Org.virtual[x.mn]) return [Org.virtual[x.mn]];
@@ -256,7 +257,7 @@
   /* Only the direct manager gets the notification (or, if they may not approve, whoever approves instead). */
   Org.notifyTo = function (uid) {
     var x = Org.map[uid] || { r: me.role, m: "" };
-    if (x.r === "מדריך שכבה") return Org.seniors();
+    if (x.r === "מדריך שכבה" || x.r === "מרכז צעיר") return Org.seniors().filter(function (s) { return s !== uid; });
     if (!x.m && x.mn && Org.virtual[x.mn]) return [Org.virtual[x.mn]];
     if (x.m && canAppr(x.m)) return [x.m];
     return Org.approvers(uid).slice(0, 1);
@@ -2127,7 +2128,7 @@
     var roles = {}; Object.keys(users).forEach(function (id) { var r = users[id].role || "ללא תפקיד"; roles[r] = (roles[r] || 0) + 1; });
     grid.appendChild(bars("משתמשים לפי תפקיד", Object.keys(roles).map(function (r) { return [r, roles[r]]; })));
     var noUnit = Object.keys(users).filter(function (id) { return !users[id].unit && !users[id].paused; }).length;
-    var noMgr = Object.keys(users).filter(function (id) { var u = users[id]; return !u.paused && !u.manager && !u.managerName && BOGER.indexOf(u.role) === -1; }).length;
+    var noMgr = Object.keys(users).filter(function (id) { var u = users[id]; return !u.paused && !u.manager && !u.managerName && BOGER.indexOf(u.role) === -1 && u.role !== "מרכז צעיר"; }).length;
     var miss = el("section", "panel ins-p"); miss.appendChild(el("h3", "", "מה חסר"));
     [[noUnit, "משתמשים בלי גדוד / צוות"], [noMgr, "משתמשים בלי אחראי ישיר"], [books.filter(function (b) { return b.date >= today() && Book.missingBoger(b); }).length, "שריונים קרובים בלי בוגר"], [gear.filter(function (g) { return g.status === "pending"; }).length, "בקשות ציוד שמחכות לאישור"]]
       .forEach(function (x) { var r = el("div", "ins-row"); r.appendChild(el("span", "", x[1])); r.appendChild(el("b", x[0] ? "hot" : "", String(x[0]))); miss.appendChild(r); });
