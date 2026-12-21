@@ -81,7 +81,8 @@ h1, .lead { animation: rise .5s cubic-bezier(.2,.7,.2,1) .15s both; }
 .roles input:checked + label { animation: chip .3s cubic-bezier(.3,1.6,.5,1); }
 @keyframes chip { 40% { transform: scale(1.06); } }
 .roles label:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
-#mgrWrap:not([hidden]) { animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+#mgrWrap:not([hidden]), #unitWrap:not([hidden]) { animation: fadeIn .4s ease .08s both; }
+@keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
 .shake { animation: shake .42s cubic-bezier(.36,.07,.19,.97) both; }
 @keyframes shake { 15%,85% { transform: translateX(-2px); } 30%,70% { transform: translateX(4px); } 45%,55% { transform: translateX(-5px); } }
 .msg:not(:empty) { animation: rise .25s ease both; }
@@ -263,14 +264,27 @@ var LEAD_ROLES = ["מרכז צעיר", "מרכז בוגר", "דרג מתנדב",
 /* צוות הובלה have no gadud / team: the field is not shown to them at all. */
 function unitLabel() { var rb = document.querySelector('input[name=role]:checked'), lead = rb && LEAD_ROLES.indexOf(rb.value) !== -1;
   $("unitWrap").dataset.lead = lead ? "1" : ""; $("unitWrap").hidden = lead || !UNITS.length; if (lead) { $("unit").value = ""; $("m-unit").textContent = ""; } }
-document.querySelectorAll('input[name=role]').forEach(function (r) { r.addEventListener("change", unitLabel); });
 db.collection("public").doc("units").get().then(function (s) {
   UNITS = (s.exists && s.data().list) || [];
   UNITS.forEach(function (u) { var o = document.createElement("option"); o.value = u; o.textContent = u; $("unit").appendChild(o); });
   $("unitWrap").hidden = !UNITS.length || $("unitWrap").dataset.lead === "1";
 }).catch(function () { $("unitWrap").hidden = true; });
 function syncMgr() { var rb = document.querySelector('input[name=role]:checked'); $("mgrWrap").hidden = !rb || NO_MGR.indexOf(rb.value) !== -1 || !MANAGERS.length; }
-Array.prototype.forEach.call(document.querySelectorAll('input[name=role]'), function (r) { r.addEventListener("change", function () { $("m-mgr").textContent = ""; syncMgr(); }); });
+/* Choosing a role can show or hide fields (גדוד / צוות, אחראי ישיר). Instead of the form jumping to its new size,
+   it grows or shrinks smoothly to it, and the new field fades in. */
+function morph(change) {
+  var c = $("f"), still = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (c._morph) { clearTimeout(c._morph); c.style.height = ""; c.style.overflow = ""; c.style.transition = ""; }
+  var h0 = c.getBoundingClientRect().height;
+  change();
+  var h1 = c.getBoundingClientRect().height;
+  if (still || Math.abs(h1 - h0) < 2) return;
+  c.style.height = h0 + "px"; c.style.overflow = "hidden";
+  void c.offsetHeight;
+  c.style.transition = "height .34s cubic-bezier(.25,.8,.25,1)"; c.style.height = h1 + "px";
+  c._morph = setTimeout(function () { c.style.height = ""; c.style.overflow = ""; c.style.transition = ""; c._morph = 0; }, 360);
+}
+Array.prototype.forEach.call(document.querySelectorAll('input[name=role]'), function (r) { r.addEventListener("change", function () { morph(function () { unitLabel(); $("m-mgr").textContent = ""; syncMgr(); }); }); });
 $("mgr").addEventListener("change", function () { $("m-mgr").textContent = ""; });
 db.collection("public").doc("managers").get().then(function (s) {
   MANAGERS = (s.exists && s.data().list) || [];
