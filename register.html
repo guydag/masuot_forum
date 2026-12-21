@@ -66,6 +66,36 @@ label.l small { font-weight:500; color: var(--muted); margin-inline-start:6px; }
 .ver { display:block; margin-top:4px; font-size:12px; opacity:.8; }
 .foot { text-align:center; margin-top:16px; font-size:13px; color: var(--muted); }
 [hidden] { display:none !important; }
+/* ---- motion ---- */
+.logo { animation: logoIn .7s cubic-bezier(.3,1.4,.5,1) .05s both; }
+@keyframes logoIn { from { opacity:0; transform: scale(.7) rotate(-12deg); } to { opacity:1; transform:none; } }
+h1, .lead { animation: rise .5s cubic-bezier(.2,.7,.2,1) .15s both; }
+.perks li { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
+.perks li:nth-child(1) { animation-delay:.3s } .perks li:nth-child(2) { animation-delay:.4s } .perks li:nth-child(3) { animation-delay:.5s }
+#f > * { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; }
+#f > *:nth-child(1) { animation-delay:.10s } #f > *:nth-child(2) { animation-delay:.16s } #f > *:nth-child(3) { animation-delay:.22s }
+#f > *:nth-child(4) { animation-delay:.28s } #f > *:nth-child(5) { animation-delay:.34s } #f > *:nth-child(6) { animation-delay:.40s }
+#f > *:nth-child(7) { animation-delay:.46s } #f > *:nth-child(8) { animation-delay:.52s } #f > *:nth-child(n+9) { animation-delay:.58s }
+@media (min-width: 900px) { .head { background-size: 160% 160%; animation: glow 12s ease-in-out infinite alternate; } }
+@keyframes glow { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+.roles input:checked + label { animation: chip .3s cubic-bezier(.3,1.6,.5,1); }
+@keyframes chip { 40% { transform: scale(1.06); } }
+.roles label:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); transform: translateY(-1px); }
+#mgrWrap:not([hidden]) { animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
+.shake { animation: shake .42s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes shake { 15%,85% { transform: translateX(-2px); } 30%,70% { transform: translateX(4px); } 45%,55% { transform: translateX(-5px); } }
+.msg:not(:empty) { animation: rise .25s ease both; }
+.err:not([hidden]) { animation: rise .3s ease both; }
+.btn .spin { width:18px; height:18px; border-radius:50%; border:2.5px solid rgba(255,255,255,.4); border-top-color:#fff; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.btn::after { content:""; position:absolute; inset:0; background: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.28) 50%, transparent 70%); transform: translateX(-120%); transition: none; pointer-events:none; }
+.btn { position:relative; overflow:hidden; }
+.btn:hover::after { transform: translateX(120%); transition: transform .7s ease; }
+.done .tick path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw .45s ease .35s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.done h2, .done p { animation: rise .45s cubic-bezier(.2,.7,.2,1) both; } .done h2 { animation-delay:.25s } .done p { animation-delay:.35s }
+.burst { position:fixed; width:8px; height:8px; border-radius:2px; pointer-events:none; z-index:9; animation: burst 1s cubic-bezier(.2,.7,.3,1) forwards; }
+@keyframes burst { to { transform: translate(var(--dx), var(--dy)) rotate(var(--r)); opacity:0; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation:none !important; transition:none !important; } }
 /* Desktop: brand panel next to the form, sized to fit one screen without scrolling. */
 @media (min-width: 900px) {
@@ -104,7 +134,7 @@ label.l small { font-weight:500; color: var(--muted); margin-inline-start:6px; }
     <img class="logo" src="logo.png?v=1" alt="לוגו שבט משואות יהוד" width="112" height="112">
     <h1>הרשמה לפורום מוביל</h1>
     <p class="lead">מלאו את הפרטים. מנהל יאשר את הבקשה.</p>
-    <ul class="perks"><li><b>1</b> ממלאים את הפרטים</li><li><b>2</b> מנהל מאשר</li><li><b>3</b> מקבלים פרטי כניסה</li></ul>
+    <ul class="perks"><li><b>1</b> ממלאים את הפרטים</li><li><b>2</b> מנהל מאשר</li><li><b>3</b> נכנסים עם הת״ז כסיסמה זמנית</li></ul>
   </header>
   <form class="card" id="f" novalidate autocomplete="off">
     <div class="row">
@@ -166,13 +196,27 @@ firebase.initializeApp({ apiKey: "AIzaSyABd26IEKadfnCKTyVezfD4upQOLu8XxNE", auth
 var db = firebase.firestore();
 fetch("index.html", { cache: "no-store" }).then(function (x) { return x.text(); }).then(function (t) { var m = /var VERSION = "([^"]+)"/.exec(t); if (m) document.getElementById("ver").textContent = m[1]; }).catch(function () {});
 function $(i) { return document.getElementById(i); }
+/* A small burst of the movement's colours around the tick when the request is sent. */
+function burst() {
+  if (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var t = document.querySelector(".done .tick"); if (!t) return;
+  var r = t.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2, cols = ["#d4500f", "#f06a24", "#ffb37a", "#1d7a4d", "#ffd166"];
+  for (var i = 0; i < 26; i++) {
+    var d = document.createElement("i"), a = Math.PI * 2 * i / 26 + Math.random() * .3, dist = 70 + Math.random() * 80;
+    d.className = "burst"; d.style.left = cx + "px"; d.style.top = cy + "px"; d.style.background = cols[i % cols.length];
+    d.style.setProperty("--dx", Math.cos(a) * dist + "px"); d.style.setProperty("--dy", Math.sin(a) * dist + 40 + "px"); d.style.setProperty("--r", (Math.random() * 540 - 270) + "deg");
+    d.style.animationDelay = (.3 + Math.random() * .12) + "s";
+    document.body.appendChild(d); setTimeout(function (n) { n.remove(); }.bind(null, d), 1600);
+  }
+}
 function validId(v) {
   if (!/^\d{9}$/.test(v)) return false;
   var sum = 0;
   for (var i = 0; i < 9; i++) { var n = Number(v[i]) * (i % 2 ? 2 : 1); sum += n > 9 ? n - 9 : n; }
   return sum % 10 === 0;
 }
-function fail(id, text) { $("m-" + id).textContent = text; var el = $(id); if (el) el.setAttribute("aria-invalid", "true"); return false; }
+function shake(node) { if (!node) return; node.classList.remove("shake"); void node.offsetWidth; node.classList.add("shake"); }
+function fail(id, text) { $("m-" + id).textContent = text; var el = $(id); if (el) { el.setAttribute("aria-invalid", "true"); shake(el.closest(".fld") || el); } return false; }
 function clear() { Array.prototype.forEach.call(document.querySelectorAll(".msg"), function (m) { m.textContent = ""; }); Array.prototype.forEach.call(document.querySelectorAll(".f"), function (f) { f.removeAttribute("aria-invalid"); }); $("err").hidden = true; }
 function liveCheck(id, bad, text) {
   var el = $(id), m = $("m-" + id);
@@ -192,24 +236,27 @@ $("f").addEventListener("submit", async function (ev) {
   if (!validId(idn)) ok = fail("idn", "תעודת הזהות אינה תקינה.") && ok;
   if (full.split(" ").length < 2 || !/^[\u0590-\u05FF][\u0590-\u05FF \-'"\u05F3\u05F4]*$/.test(full) || full.replace(/[^\u0590-\u05FF]/g, "").length < 4) ok = fail("full", "נא לכתוב שם פרטי ושם משפחה בעברית.") && ok;
   if (!/^[a-z]{3,20}$/.test(first)) ok = fail("first", "שם משתמש: 3 עד 20 אותיות באנגלית, בלי רווחים וספרות.") && ok;
-  if (!rb) { $("m-role").textContent = "נא לבחור תפקיד."; ok = false; }
+  if (!rb) { $("m-role").textContent = "נא לבחור תפקיד."; shake(document.querySelector(".roles")); ok = false; }
   var needMgr = rb && NO_MGR.indexOf(rb.value) === -1, mgr = $("mgr").value;
   if (UNITS.length && !$("unit").value && !(rb && LEAD_ROLES.indexOf(rb.value) !== -1)) { $("m-unit").textContent = "נא לבחור גדוד / צוות."; ok = false; }
   if (needMgr && !mgr && MANAGERS.length) { $("m-mgr").textContent = "נא לבחור אחראי/ת ישיר/ה."; ok = false; }
   if (!ok || document.querySelector(".msg:not(:empty)")) return;
   var btn = $("go"); btn.disabled = true; $("goTxt").textContent = "שולח…";
+  var ico = btn.querySelector("svg"); if (ico) ico.style.display = "none";
+  var sp = document.createElement("span"); sp.className = "spin"; btn.insertBefore(sp, btn.firstChild);
   try {
     await db.collection("pending").doc(idn).set({ idNumber: idn, fullName: full, first: first, last: last, role: rb.value, unit: $("unit").value || "", manager: needMgr ? mgr : "", managerName: needMgr && mgr ? $("mgr").selectedOptions[0].dataset.name : "", at: firebase.firestore.FieldValue.serverTimestamp() });
-    $("f").hidden = true; $("done").hidden = false; window.scrollTo(0, 0);
+    $("f").hidden = true; $("done").hidden = false; window.scrollTo(0, 0); burst();
   } catch (e) {
     var dup = e && e.code === "permission-denied";
     $("err").textContent = dup ? "בקשה עם תעודת זהות זו כבר נשלחה וממתינה לאישור." : "השליחה לא הצליחה. נסו שוב בעוד רגע.";
     $("err").hidden = false; btn.disabled = false; $("goTxt").textContent = "שליחת בקשה";
+    sp.remove(); if (ico) ico.style.display = ""; shake(btn);
   }
 });
 
 /* Direct manager: alumni have none; everyone else picks one from a public list kept up to date by the sync job. */
-var NO_MGR = ["מרכז בוגר", "דרג מתנדב", "מלווה ט׳", "מדריך שכבה", "בוגר"], MANAGERS = [], UNITS = [];
+var NO_MGR = ["מרכז צעיר", "מרכז בוגר", "דרג מתנדב", "מלווה ט׳", "מדריך שכבה", "בוגר"], MANAGERS = [], UNITS = [];
 $("unit").addEventListener("change", function () { $("m-unit").textContent = ""; });
 /* צוות הובלה don't have to choose a gadud / team. */
 var LEAD_ROLES = ["מרכז צעיר", "מרכז בוגר", "דרג מתנדב", "מלווה ט׳", "מדריך שכבה"];
