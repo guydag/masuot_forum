@@ -753,7 +753,7 @@ button:focus-visible, summary:focus-visible, .eu-roles input:focus-visible + lab
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="forum.js?v=59"></script>
+<script src="forum.js?v=60"></script>
 <script>
 document.documentElement.lang = "he";
 document.documentElement.dir = "rtl";
@@ -770,7 +770,7 @@ var ALIASES = [
   ["טיול פסח שבטי", "פסח שבטי"],
   ["יום צופה", "טיול דרגה"]
 ];
-var VERSION = "v4.1";
+var VERSION = "v4.2";
 var IS_TEST = /\/test\/(index\.html)?$/.test(location.pathname);
 if (IS_TEST) { VERSION += " · בדיקות"; (function () { var b = document.createElement("div"); b.className = "test-ribbon"; b.textContent = "סביבת בדיקות"; document.body.appendChild(b); })(); }
 /* Pull down from the top of the screen to refresh, like a regular phone app. */
@@ -2285,10 +2285,10 @@ $("usersSearch").addEventListener("input", function () { state.usersPage = 0; re
 
 $("usersMore").addEventListener("click", function () { state.usersAll = !state.usersAll; renderUsers(); });
 var ROLES = window.Forum ? Forum.ROLES : ["מדריך קורס", "ראשג״ד", "ראש״צ", "מרכז צעיר", "מרכז בוגר", "דרג מתנדב", "מלווה ט׳", "מדריך שכבה"];
-/* Org tree: every user except alumni has a direct manager, chosen from the young coordinators and the senior coordinator (מרכז בוגר). */
-var NO_MANAGER_ROLES = ["בוגר", "מרכז בוגר", "דרג מתנדב", "מלווה ט׳", "מדריך שכבה"];
+/* Org tree: a direct manager is always a מרכז צעיר. מרכז צעיר himself has none (every מרכז בוגר is over him), nor do the בוגר roles. */
+var NO_MANAGER_ROLES = ["בוגר", "מרכז צעיר", "מרכז בוגר", "דרג מתנדב", "מלווה ט׳", "מדריך שכבה"];
 var NO_REPORTS_ROLES = ["דרג מתנדב", "מלווה ט׳", "מדריך שכבה"];
-var MANAGER_ROLES = ["מרכז צעיר", "מרכז בוגר"];
+var MANAGER_ROLES = ["מרכז צעיר"];
 function canBeManager(u) { return MANAGER_ROLES.indexOf(u.role || "") !== -1; }
 function userName(id) { var u = (state.users || []).filter(function (x) { return x.id === id; })[0]; return u ? (u.fullName || u.name || shortId(id)) : (id ? shortId(id) : ""); }
 function validIsraeliId(v) {
