@@ -242,7 +242,7 @@
   Org.approvers = function (uid) {
     var x = Org.map[uid] || { r: me.role, m: "" };
     if (x.r === "מדריך שכבה") return Org.seniors();
-    if (x.r === "מרכז צעיר") return Org.seniors().filter(function (s) { return s !== uid; });  /* every מרכז בוגר is over him */
+    if (x.r === "מרכז צעיר") return [];  /* a מרכז צעיר's equipment needs no approval */
     var out = [], m1 = x.m, m2 = m1 && Org.map[m1] ? Org.map[m1].m : "";
     /* A direct manager who isn't registered yet: their own manager approves. */
     if (!m1 && x.mn && Org.virtual[x.mn]) return [Org.virtual[x.mn]];
@@ -257,7 +257,8 @@
   /* Only the direct manager gets the notification (or, if they may not approve, whoever approves instead). */
   Org.notifyTo = function (uid) {
     var x = Org.map[uid] || { r: me.role, m: "" };
-    if (x.r === "מדריך שכבה" || x.r === "מרכז צעיר") return Org.seniors().filter(function (s) { return s !== uid; });
+    if (x.r === "מרכז צעיר") return [];
+    if (x.r === "מדריך שכבה") return Org.seniors().filter(function (s) { return s !== uid; });
     if (!x.m && x.mn && Org.virtual[x.mn]) return [Org.virtual[x.mn]];
     if (x.m && canAppr(x.m)) return [x.m];
     return Org.approvers(uid).slice(0, 1);
@@ -1823,7 +1824,7 @@
     body.appendChild(wrap);
     var note = input("textarea", g ? g.note || "" : "", "לא חובה"); body.appendChild(field("הערות", note));
     var err = el("p", "eu-msg eu-err"); body.appendChild(err);
-    var save = el("button", "btn primary small", editing ? "שליחה מחדש לאישור" : "שליחה לאישור"); save.type = "submit";
+    var save = el("button", "btn primary small", me.role === "מרכז צעיר" ? (editing ? "שמירה" : "הוספת הבקשה") : editing ? "שליחה מחדש לאישור" : "שליחה לאישור"); save.type = "submit";
     body.addEventListener("submit", async function (ev) {
       ev.preventDefault(); err.textContent = "";
       var list = [];
@@ -1839,9 +1840,14 @@
         approvers: Org.approvers(me.id), notifyTo: Org.notifyTo(me.id), push: "todo", pushTo: "approver", site: location.origin + location.pathname, updatedAt: ts() };
       save.disabled = true;
       try {
-        if (editing) await db.collection("gear").doc(g.id).set(doc, { merge: true });
-        else { doc.uid = me.id; doc.byName = myName(); doc.role = me.role; doc.at = ts(); await db.collection("gear").add(doc); }
-        closePreview(); toast(editing ? "הבקשה נשלחה שוב לאישור" : "הבקשה נשלחה לאישור"); Gear.tab = "mine";
+        /* A מרכז צעיר's equipment needs no one's approval: it is approved as soon as it is sent. */
+        var auto = me.role === "מרכז צעיר";
+        if (auto) { doc.approvers = []; doc.notifyTo = []; doc.push = ""; }
+        var ref = editing ? db.collection("gear").doc(g.id) : null;
+        if (editing) await ref.set(doc, { merge: true });
+        else { doc.uid = me.id; doc.byName = myName(); doc.role = me.role; doc.at = ts(); ref = await db.collection("gear").add(doc); }
+        if (auto) await ref.set({ status: "approved", review: { by: me.id, byName: myName(), note: "אישור אוטומטי – מרכז צעיר", at: Date.now(), auto: true }, ownerSeen: true, push: "", updatedAt: ts() }, { merge: true });
+        closePreview(); toast(auto ? (editing ? "הבקשה עודכנה ונוספה לרשימת הקניות" : "הבקשה נוספה לרשימת הקניות") : (editing ? "הבקשה נשלחה שוב לאישור" : "הבקשה נשלחה לאישור")); Gear.tab = "mine";
       } catch (e) { err.textContent = "השליחה לא הצליחה. נסו שוב."; save.disabled = false; }
     });
     var foot = el("div", "pv-foot eu-foot"); foot.appendChild(save); foot.appendChild(btn("ביטול", "ghost small", function () { closePreview(); })); body.appendChild(foot);
