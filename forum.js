@@ -130,12 +130,13 @@
       if (o.sub) tt.appendChild(el("span", "", o.sub));
       var x = el("button", "close-x pv-x"); x.type = "button"; x.setAttribute("aria-label", "סגירה"); x.innerHTML = svg("x", 16);
       x.addEventListener("click", function () { closePreview(); });
-      head.appendChild(tt); head.appendChild(x); box.appendChild(head);
+      head.appendChild(tt); if (!o.locked) head.appendChild(x); box.appendChild(head);
     }
     box.appendChild(o.body);
     if (o.foot && o.foot.length) { var f = el("div", "pv-foot eu-foot wrap"); o.foot.forEach(function (n) { f.appendChild(n); }); box.appendChild(f); }
     ov.appendChild(box);
-    ov.addEventListener("mousedown", function (e) { if (e.target === ov) closePreview(); });
+    if (o.locked) ov.dataset.locked = "1";
+    else ov.addEventListener("mousedown", function (e) { if (e.target === ov) closePreview(); });
     document.body.appendChild(ov);
     document.documentElement.classList.add("pv-open");
     void ov.offsetWidth; ov.classList.add("in");
@@ -448,7 +449,37 @@
     F.syncTabs();
     F.startAll();
     F.show(F.area || "home");
-    setTimeout(function () { if (!me.unit && me.role) Units.ask(); }, 2500);
+    if (profile.mustChangePw) setTimeout(function () { F.forcePw(profile); }, 700);
+    else setTimeout(function () { if (!me.unit && me.role) Units.ask(); }, 2500);
+  };
+  /* First sign-in with the temporary password (the ID number): choose a new one before anything else. */
+  F.forcePw = function (profile) {
+    var body = el("form", "eu-body"); body.noValidate = true;
+    body.appendChild(el("div", "fv-info", "נכנסת עם סיסמה זמנית (מספר תעודת הזהות). כדי להמשיך, בחרו סיסמה חדשה משלכם."));
+    var p1 = input("password", "", "לפחות 6 תווים"), p2 = input("password", "", "");
+    p1.autocomplete = "new-password"; p2.autocomplete = "new-password";
+    body.appendChild(field("סיסמה חדשה", p1)); body.appendChild(field("הקלידו שוב את הסיסמה", p2));
+    var err = el("div", "fv-err"); body.appendChild(err);
+    var save = btn("שמירת הסיסמה", "primary", null);
+    body.addEventListener("submit", function (e) { e.preventDefault(); save.click(); });
+    save.addEventListener("click", async function () {
+      var a = p1.value, b = p2.value, idn = String(profile.idNumber || "").replace(/\D/g, "");
+      err.textContent = a.length < 6 ? "הסיסמה חייבת להכיל לפחות 6 תווים." : a !== b ? "שתי הסיסמאות אינן זהות." : (idn && a === idn) ? "הסיסמה החדשה לא יכולה להיות מספר תעודת הזהות." : "";
+      if (err.textContent) return;
+      save.disabled = true;
+      try {
+        await firebase.auth().currentUser.updatePassword(a);
+        await db.collection("users").doc(me.id).update({ mustChangePw: firebase.firestore.FieldValue.delete() });
+        closePreview(true); toast("הסיסמה נשמרה");
+        setTimeout(function () { if (!me.unit && me.role) Units.ask(); }, 800);
+      } catch (e2) {
+        err.textContent = e2 && e2.code === "auth/requires-recent-login" ? "צריך להתנתק ולהיכנס שוב עם הסיסמה הזמנית, ואז לבחור סיסמה חדשה." : e2 && e2.code === "auth/weak-password" ? "הסיסמה חלשה מדי." : "השמירה לא הצליחה. נסו שוב.";
+        save.disabled = false;
+      }
+    });
+    body.appendChild(save);
+    openModal({ title: "בחירת סיסמה", body: body, locked: true });
+    setTimeout(function () { try { p1.focus(); } catch (e) {} }, 100);
   };
   /* Everything loads once at sign-in and then stays live, so moving between areas is instant. */
   var subs = [];

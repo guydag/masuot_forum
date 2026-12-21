@@ -753,7 +753,7 @@ button:focus-visible, summary:focus-visible, .eu-roles input:focus-visible + lab
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="forum.js?v=58"></script>
+<script src="forum.js?v=59"></script>
 <script>
 document.documentElement.lang = "he";
 document.documentElement.dir = "rtl";
@@ -770,7 +770,7 @@ var ALIASES = [
   ["טיול פסח שבטי", "פסח שבטי"],
   ["יום צופה", "טיול דרגה"]
 ];
-var VERSION = "v4.0";
+var VERSION = "v4.1";
 var IS_TEST = /\/test\/(index\.html)?$/.test(location.pathname);
 if (IS_TEST) { VERSION += " · בדיקות"; (function () { var b = document.createElement("div"); b.className = "test-ribbon"; b.textContent = "סביבת בדיקות"; document.body.appendChild(b); })(); }
 /* Pull down from the top of the screen to refresh, like a regular phone app. */
@@ -1691,6 +1691,7 @@ document.addEventListener("copy", function (e) {
 function closePreview(instant) {
   var ov = $("pvOverlay");
   if (!ov) return;
+  if (ov.dataset.locked && !instant) return;  /* a window that must be answered (choosing a new password) */
   if (pvFreshKey) { try { localStorage.setItem(pvFreshKey[0], pvFreshKey[1]); } catch (e) {} pvFreshKey = null; }
   if (pvGoneKey) { try { localStorage.setItem(pvGoneKey[0], pvGoneKey[1]); } catch (e) {} pvGoneKey = null; }
   document.documentElement.classList.remove("pv-open");
@@ -2086,7 +2087,7 @@ function pendMsg(t, bits) {
   var m = $("pendMsg"); m.textContent = "";
   var parts = t.split("%s"), i = 0;
   parts.forEach(function (p, k) { m.appendChild(document.createTextNode(p)); if (k < parts.length - 1) { var b = document.createElement("bdi"); b.dir = "ltr"; b.textContent = bits[i++] || ""; m.appendChild(b); } });
-  var ok = document.createElement("button"); ok.type = "button"; ok.className = "btn ghost small pend-ok"; ok.textContent = "הבנתי, נוצר ב-Firebase";
+  var ok = document.createElement("button"); ok.type = "button"; ok.className = "btn ghost small pend-ok"; ok.textContent = "סגירה";
   ok.addEventListener("click", function () { m.hidden = true; if (!$("pendingList").children.length) $("pendingSection").hidden = true; });
   m.appendChild(ok); m.hidden = false;
 }
@@ -2119,13 +2120,20 @@ async function loadPending() {
         try {
           var ex = await db.collection("users").doc(email).get();
           if (ex.exists) { pendMsg("כבר קיים משתמש בשם %s. אפשר לדחות את הבקשה או לשנות את שם המשתמש הקיים.", [uid]); return; }
-          await db.collection("users").doc(email).set({ name: name, fullName: (d.fullName || "").trim(), idNumber: d.idNumber || "", role: d.role || "", manager: d.manager || "", managerName: d.managerName || "", unit: d.unit || "" });
+          await db.collection("users").doc(email).set({ name: name, fullName: (d.fullName || "").trim(), idNumber: d.idNumber || "", role: d.role || "", manager: d.manager || "", managerName: d.managerName || "", unit: d.unit || "", newAccount: true });
           await db.collection("pending").doc(it.id).delete();
           try {
             var waiting = await db.collection("users").where("managerName", "==", (d.fullName || "").trim()).get();
             await Promise.all(waiting.docs.filter(function (w) { return !(w.data() || {}).manager; }).map(function (w) { return w.ref.set({ manager: email }, { merge: true }); }));
           } catch (e) {}
-          pendMsg("%s אושר. כדי שיוכל להיכנס, יוצרים ב-Firebase › Authentication › Add user משתמש עם האימייל %s וסיסמה.", [name, email]);
+          pendMsg("%s אושר. החשבון נוצר אוטומטית תוך כמה שניות. שם משתמש: %s · סיסמה זמנית: מספר הת״ז. בכניסה הראשונה יתבקש לבחור סיסמה חדשה.", [name, uid]);
+          var stopAcc = db.collection("users").doc(email).onSnapshot(function (s2) {
+            var u2 = s2.data() || {};
+            if (u2.newAccount === true) return;
+            stopAcc();
+            if (u2.accountError) pendMsg("%s אושר, אבל " + u2.accountError + ". האימייל: %s", [name, email]);
+            else pendMsg("החשבון של %s מוכן ✓ שם משתמש: %s · סיסמה זמנית: מספר הת״ז. בכניסה הראשונה יתבקש לבחור סיסמה חדשה.", [name, uid]);
+          }, function () {});
           loadUsers();
         } catch (e) { pendMsg("האישור לא הצליח.", []); }
       }));
