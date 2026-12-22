@@ -1,16 +1,11 @@
-"""One-off: a מרכז צעיר's equipment needs no approval, so approve the requests of מרכזים צעירים still waiting."""
-import json, os, time
+"""Read-only: the stored reports, their sizes, and whether any person appears twice."""
+import json, os, collections
 import firebase_admin
 from firebase_admin import credentials, firestore
 firebase_admin.initialize_app(credentials.Certificate(json.loads(os.environ["FIREBASE_SERVICE_ACCOUNT"])))
 db = firestore.client()
-n = 0
-for d in db.collection("gear").where("status", "==", "pending").stream():
-    g = d.to_dict() or {}
-    if g.get("role") == "מרכז צעיר":
-        d.reference.set({"status": "approved", "approvers": [], "notifyTo": [], "push": "", "ownerSeen": True,
-                         "review": {"by": g.get("uid", ""), "byName": g.get("byName", ""), "note": "אישור אוטומטי – מרכז צעיר", "at": int(time.time() * 1000), "auto": True},
-                         "updatedAt": firestore.SERVER_TIMESTAMP}, merge=True)
-        n += 1
-        print("APPROVED", d.id, g.get("date"))
-print("DONE", n)
+for d in db.collection("factories").stream():
+    x = d.to_dict() or {}
+    ids = x.get("rowIds") or []
+    dup = sum(n - 1 for n in collections.Counter(i for i in ids if i).values() if n > 1)
+    print("REPORT", repr(d.id), "rows", len(ids), "dupIds", dup, "keys", sorted(k for k in x.keys() if k not in ("data",)))
