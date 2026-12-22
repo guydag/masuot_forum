@@ -753,7 +753,7 @@ button:focus-visible, summary:focus-visible, .eu-roles input:focus-visible + lab
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="forum.js?v=61"></script>
+<script src="forum.js?v=62"></script>
 <script>
 document.documentElement.lang = "he";
 document.documentElement.dir = "rtl";
@@ -768,9 +768,10 @@ var ALIASES = [
   ["טיול פתיחת שנה", "פתיש"],
   ["מחנה קיץ", "מחנק"],
   ["טיול פסח שבטי", "פסח שבטי"],
-  ["יום צופה", "טיול דרגה"]
+  ["יום צופה", "טיול דרגה"],
+  ["טיול שכבות", "טיול אביב"]
 ];
-var VERSION = "v4.3";
+var VERSION = "v4.4";
 var IS_TEST = /\/test\/(index\.html)?$/.test(location.pathname);
 if (IS_TEST) { VERSION += " · בדיקות"; (function () { var b = document.createElement("div"); b.className = "test-ribbon"; b.textContent = "סביבת בדיקות"; document.body.appendChild(b); })(); }
 /* Pull down from the top of the screen to refresh, like a regular phone app. */
@@ -916,6 +917,7 @@ function deriveKeywords(values) {
     var isGradeLetter = GRADES.indexOf(plain) !== -1 && (prev === "כיתה" || tok !== plain);
     if (isGradeLetter) return;
     if (GRADE_WORD.test(plain)) return;
+    if (out.some(function (t) { return stripQ(t) === plain; })) return;  /* "טיול - טיול שכבות" → "טיול אביב", not "טיול טיול…" */
     out.push(tok);
   });
   return out.join(" ");
@@ -952,11 +954,16 @@ function process(matrix) {
 
   var idCol = -1;
   head.forEach(function (h, i) { var c = h.replace(/["'\u05F3\u05F4.\-]/g, "").replace(/\s+/g, " ").trim(); if (idCol === -1 && (c.indexOf("זהות") !== -1 || c === "תז" || /^id$/i.test(c))) idCol = i; });
-  var rows = [], factory = [];
+  var rows = [], factory = [], seenP = {};
   for (var i = hi + 1; i < matrix.length; i++) {
     var m = matrix[i];
     var fn = norm(m[cols["שם פרטי"]]), ln = norm(m[cols["שם משפחה"]]), gr = norm(m[cols["שכבה"]]);
     if (!fn && !ln && !gr) continue;
+    /* The same person twice in the file (e.g. two payment lines) is one registrant: by ID number, else by name and grade. */
+    var rawId = idCol !== -1 ? String(m[idCol] == null ? "" : m[idCol]).replace(/\D/g, "") : "";
+    var pk = rawId ? "id:" + rawId : "nm:" + fn + "|" + ln + "|" + gr;
+    if (seenP[pk]) continue;
+    seenP[pk] = 1;
     rows.push({ fn: fn, ln: ln, gr: gr, idx: i, id: idCol !== -1 ? idHash(m[idCol]) : "" });
     if (cols["מפעל"] !== -1) factory.push(m[cols["מפעל"]]);
   }
