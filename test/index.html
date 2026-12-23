@@ -431,6 +431,7 @@ footer .version { margin-top: 4px; }
 .org ul { list-style: none; margin: 0; padding: 0 0 0 0; padding-inline-start: 22px; border-inline-start: 2px solid var(--line); margin-inline-start: 15px; }
 .org-row { display: flex; align-items: center; gap: 10px; padding: 6px 6px; border-radius: 10px; cursor: pointer; }
 .org-row:hover { background: var(--accent-soft); }
+.org-ref { opacity: .72; }
 .u-av.sm { width: 30px; height: 30px; font-size: 12px; flex: none; }
 .org-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
 .org-t strong { font-size: 15px; }
@@ -753,7 +754,7 @@ button:focus-visible, summary:focus-visible, .eu-roles input:focus-visible + lab
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="forum.js?v=62"></script>
+<script src="forum.js?v=63"></script>
 <script>
 document.documentElement.lang = "he";
 document.documentElement.dir = "rtl";
@@ -771,7 +772,7 @@ var ALIASES = [
   ["יום צופה", "טיול דרגה"],
   ["טיול שכבות", "טיול אביב"]
 ];
-var VERSION = "v4.4";
+var VERSION = "v4.5";
 var IS_TEST = /\/test\/(index\.html)?$/.test(location.pathname);
 if (IS_TEST) { VERSION += " · בדיקות"; (function () { var b = document.createElement("div"); b.className = "test-ribbon"; b.textContent = "סביבת בדיקות"; document.body.appendChild(b); })(); }
 /* Pull down from the top of the screen to refresh, like a regular phone app. */
@@ -2026,6 +2027,9 @@ function orgOrder(users) {
       u.manager = vid;
     } else if (u.manager && !ids[u.manager]) u.manager = "";
   });
+  /* A מרכז צעיר has no direct manager of his own: in the tree he sits under the מרכז בוגר (the first one, in this list). */
+  var senior = list.filter(function (u) { return u.role === "מרכז בוגר" && !u.paused; }).sort(function (a, b) { return (a.fullName || a.name || "").localeCompare(b.fullName || b.name || "", "he"); })[0];
+  if (senior) list.forEach(function (u) { if (u.role === "מרכז צעיר" && !u.manager) u.manager = senior.id; });
   var kids = {}; list.forEach(function (u) { (kids[u.manager || ""] = kids[u.manager || ""] || []).push(u); });
   var byName = function (a, b) { return (a.fullName || a.name || "").localeCompare(b.fullName || b.name || "", "he"); };
   var out = [], seen = {};
@@ -2047,8 +2051,21 @@ function renderOrg() {
   $("orgSection").hidden = !state.isAdmin || !users.length;
   box.textContent = "";
   var ids = {}; users.forEach(function (u) { ids[u.id] = u; });
-  var kids = {}; users.forEach(function (u) { var m = u.manager && ids[u.manager] ? u.manager : ""; (kids[m] = kids[m] || []).push(u); });
+  /* Every מרכז בוגר is over every מרכז צעיר: they appear under each of them (in full under the first, by name under the others). */
+  var seniors = users.filter(function (u) { return u.role === "מרכז בוגר" && !u.paused && !u.virtual; });
+  var kids = {}; users.forEach(function (u) {
+    if (u.role === "מרכז צעיר" && !(u.manager && ids[u.manager]) && seniors.length) { u._multi = true; seniors.forEach(function (sn) { (kids[sn.id] = kids[sn.id] || []).push(u); }); return; }
+    var m = u.manager && ids[u.manager] ? u.manager : ""; (kids[m] = kids[m] || []).push(u);
+  });
   var byName = function (a, b) { return (a.fullName || a.name).localeCompare(b.fullName || b.name, "he"); };
+  function ref(u) {
+    var li = document.createElement("li"); li.className = "org-n";
+    var row = document.createElement("div"); row.className = "org-row org-ref";
+    var av = document.createElement("span"); av.className = "u-av sm"; av.textContent = initialsOf(u.fullName || u.name); row.appendChild(av);
+    var t = document.createElement("span"); t.className = "org-t"; var b = document.createElement("strong"); b.textContent = u.fullName || u.name; t.appendChild(b);
+    var r = document.createElement("span"); r.className = "org-role"; r.textContent = u.role + " · כל מרכזי הבוגר מעליו/ה"; t.appendChild(r);
+    row.appendChild(t); row.addEventListener("click", function () { editUser(u); }); li.appendChild(row); return li;
+  }
   function node(u, depth, seen) {
     var li = document.createElement("li"); li.className = "org-n";
     var row = document.createElement("div"); row.className = "org-row";
@@ -2060,8 +2077,8 @@ function renderOrg() {
     row.appendChild(t);
     if (u.virtual) row.style.cursor = "default"; else row.addEventListener("click", function () { var real = (state.users || []).concat(state.pausedUsers || []).filter(function (x) { return x.id === u.id; })[0] || u; editUser(real); });
     li.appendChild(row);
-    var ch = (kids[u.id] || []).filter(function (c) { return !seen[c.id]; }).sort(byName);
-    if (ch.length && depth < 8) { var ul = document.createElement("ul"); ch.forEach(function (c) { seen[c.id] = 1; ul.appendChild(node(c, depth + 1, seen)); }); li.appendChild(ul); }
+    var ch = (kids[u.id] || []).filter(function (c) { return !seen[c.id] || c._multi; }).sort(byName);
+    if (ch.length && depth < 8) { var ul = document.createElement("ul"); ch.forEach(function (c) { if (seen[c.id]) { ul.appendChild(ref(c)); return; } seen[c.id] = 1; ul.appendChild(node(c, depth + 1, seen)); }); li.appendChild(ul); }
     return li;
   }
   var seen = {}, rootUl = document.createElement("ul"); rootUl.className = "org";
