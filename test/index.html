@@ -368,6 +368,11 @@ footer .version { margin-top: 4px; }
 .iconbtn.dot::after { content: ""; position: absolute; top: 5px; inset-inline-end: 5px; width: 12px; height: 11px; border-radius: 50%; background: var(--err, #d33); border: 2px solid var(--surface); animation: pop .4s cubic-bezier(.3,1.5,.5,1) both; }
 .pend-row { animation: rise .35s cubic-bezier(.2,.7,.2,1) both; }
 .user-row { animation: fade .25s ease both; }
+.user-row.keep { animation: none; }
+.user-row.u-in { animation: rowIn .26s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes rowIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.org-tg.turn-open svg { animation: tgOpen .2s ease; }
+@keyframes tgOpen { from { transform: none; } to { transform: rotate(-90deg); } }
 .ibtn { width: 40px; height: 40px; padding: 0; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--fg); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none; transition: background .15s, color .15s, border-color .15s; }
 .ibtn.ok { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .ibtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -754,7 +759,7 @@ button:focus-visible, summary:focus-visible, .eu-roles input:focus-visible + lab
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
-<script src="forum.js?v=64"></script>
+<script src="forum.js?v=65"></script>
 <script>
 document.documentElement.lang = "he";
 document.documentElement.dir = "rtl";
@@ -772,7 +777,7 @@ var ALIASES = [
   ["יום צופה", "טיול דרגה"],
   ["טיול שכבות", "טיול אביב"]
 ];
-var VERSION = "v4.6";
+var VERSION = "v4.7";
 var IS_TEST = /\/test\/(index\.html)?$/.test(location.pathname);
 if (IS_TEST) { VERSION += " · בדיקות"; (function () { var b = document.createElement("div"); b.className = "test-ribbon"; b.textContent = "סביבת בדיקות"; document.body.appendChild(b); })(); }
 /* Pull down from the top of the screen to refresh, like a regular phone app. */
@@ -2225,17 +2230,36 @@ function renderUsers() {
   }
   box.style.minHeight = pages > 1 ? (USERS_SHOWN * 69) + "px" : "";
   var from = state.usersPage * USERS_SHOWN;
+  var prevShown = !q && state.usersPrevQ === "" ? state.usersPrev : null, shownNow = {}, newIdx = 0;
+  if (q) var byId = {};
   list.slice(from, from + USERS_SHOWN).forEach(function (u) {
     var self = u.id === me;
     var row = document.createElement("div"); row.className = "user-row" + (q ? "" : " tree-row") + (u.virtual ? " virtual" : "");
     if (!q && u._depth) row.style.paddingInlineStart = (u._depth * 26) + "px";
+    /* Opening a manager animates only the people that just appeared; the rest of the list stays still. */
+    if (!q) { var anc = [], am = u.manager; while (am && anc.length < 12) { anc.push(am); am = byId[am] ? byId[am].manager : ""; } row.dataset.anc = anc.join(" "); }
+    shownNow[u.id] = 1;
+    if (prevShown) { if (prevShown[u.id]) row.classList.add("keep"); else { row.classList.add("u-in"); row.style.animationDelay = Math.min(newIdx++ * 28, 220) + "ms"; } }
     if (!q) {
       var tg = document.createElement(kidsN[u.id] ? "button" : "span"); tg.className = "org-tg" + (state.orgOpen[u.id] ? " open" : "");
       if (kidsN[u.id]) {
         tg.type = "button"; tg.setAttribute("aria-expanded", state.orgOpen[u.id] ? "true" : "false");
         tg.setAttribute("aria-label", (state.orgOpen[u.id] ? "צמצום " : "הצגת ") + kidsN[u.id] + " שתחת " + (u.fullName || u.name || ""));
         tg.innerHTML = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg><b>' + kidsN[u.id] + "</b>";
-        tg.addEventListener("click", function (ev) { ev.stopPropagation(); state.orgOpen[u.id] = !state.orgOpen[u.id]; renderUsers(); });
+        if (state.usersTurn === u.id) { tg.classList.add("turn-open"); state.usersTurn = null; }
+        tg.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          if (state.orgOpen[u.id]) {
+            /* Folding: the arrow turns back and the people under them slide away, then the list is redrawn. */
+            state.orgOpen[u.id] = false; tg.classList.remove("open"); tg.setAttribute("aria-expanded", "false");
+            var gone = Array.prototype.filter.call(box.querySelectorAll(".user-row"), function (r) { return (" " + (r.dataset.anc || "") + " ").indexOf(" " + u.id + " ") !== -1; });
+            if (!gone.length || (window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) { renderUsers(); return; }
+            gone.forEach(function (r) { r.style.height = r.offsetHeight + "px"; r.style.minHeight = "0"; r.style.overflow = "hidden"; r.style.animation = "none"; });
+            void box.offsetHeight;
+            gone.forEach(function (r) { r.style.transition = "height .2s cubic-bezier(.4,0,.2,1), opacity .14s ease, padding .2s cubic-bezier(.4,0,.2,1)"; r.style.height = "0px"; r.style.opacity = "0"; r.style.paddingTop = "0"; r.style.paddingBottom = "0"; r.style.borderBottomWidth = "0"; });
+            setTimeout(renderUsers, 210);
+          } else { state.orgOpen[u.id] = true; state.usersTurn = u.id; renderUsers(); }
+        });
       }
       row.appendChild(tg);
     }
@@ -2299,6 +2323,8 @@ function renderUsers() {
     row.appendChild(av); row.appendChild(who); row.appendChild(more); row.appendChild(menu);
     box.appendChild(row);
   });
+  state.usersPrev = shownNow; state.usersPrevQ = q || "";
+
 }
 document.addEventListener("click", function (e) {
   if (e.target.closest && e.target.closest(".u-menu, .u-more")) return;
