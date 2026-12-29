@@ -494,7 +494,8 @@
     F.listen(db.collection("public").doc("units").onSnapshot(function (s) { Units.list = (s.exists && s.data().list) || []; if (F.area === "settings") Settings.render(); }, function () {}));
     Cal.start(); Book.start(); Gear.start(); Links.start();
     /* Managers see a notice when the Excel sync has not reported in for a while (it writes public/health every minute). */
-    if (me.admin) F.listen(db.collection("public").doc("health").onSnapshot(function (s) { Notice.syncAt = s.exists && s.data().sync && s.data().sync.toMillis ? s.data().sync.toMillis() : 0; Notice.checkSync(); }, function () {}));
+    /* Only the server's answer counts: the copy saved on the device from the last visit is old and would flash a false alarm. */
+    if (me.admin) F.listen(db.collection("public").doc("health").onSnapshot(function (s) { if (s.metadata && s.metadata.fromCache) return; Notice.syncAt = s.exists && s.data().sync && s.data().sync.toMillis ? s.data().sync.toMillis() : 0; Notice.checkSync(); }, function () {}));
     /* Reports: reload the list when a new report is published. */
     var first = true;
     F.listen(db.collection("factories").orderBy("updatedAt", "desc").limit(1).onSnapshot(function () { if (first) { first = false; return; } if (typeof window.loadSaved === "function") window.loadSaved(); }, function () {}));
